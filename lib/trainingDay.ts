@@ -35,6 +35,17 @@ const WEEKDAY_OFFSET: Record<string, number> = {
   Sun: 6,
 };
 
+/**
+ * Date to hand to the `garmin-connect` library (getSleepData, getHeartRate…).
+ * The library turns a Date into `YYYY-MM-DD` using the *server's* timezone
+ * (UTC on Vercel), so midnight in an ATHLETE_TZ east of UTC became the previous
+ * day and sleep came back one night off. Noon UTC of the training day formats
+ * to that same day in any zone within ±12 h.
+ */
+export function garminLibDate(d: Date): Date {
+  return new Date(`${formatTrainingDay(d)}T12:00:00Z`);
+}
+
 /** Format a Date as `YYYY-MM-DD` in `ATHLETE_TZ`. */
 export function formatTrainingDay(d: Date): string {
   return ISO_FORMATTER.format(d);

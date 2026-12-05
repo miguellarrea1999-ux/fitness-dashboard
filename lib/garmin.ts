@@ -1,7 +1,7 @@
 import { GarminConnect } from "garmin-connect";
 import { loadGarminTokens, saveGarminTokens } from "./garminTokens";
 import { cacheGetOrSet, cacheGetOrSetSwr } from "./kv";
-import { addDays, formatTrainingDay, parseTrainingDay, pastDays, today } from "./trainingDay";
+import { addDays, formatTrainingDay, garminLibDate, parseTrainingDay, pastDays, today } from "./trainingDay";
 
 let _client: GarminConnect | null = null;
 let _displayName: string | null = null;
@@ -68,8 +68,8 @@ async function getGarminDailySummary(date: Date): Promise<GarminDailySummary> {
   // getSteps() de la librería devuelve los pasos desplazados un día → se usa usersummary (correcto)
   const [steps, sleep, hr] = await Promise.allSettled([
     getGarminDailyFull(date).then((f) => f?.totalSteps ?? null),
-    c.getSleepData(date),
-    c.getHeartRate(date),
+    c.getSleepData(garminLibDate(date)),
+    c.getHeartRate(garminLibDate(date)),
   ]);
 
   await persist(c);
@@ -373,7 +373,7 @@ export type SleepStages = {
 
 async function getGarminSleepStages(date: Date): Promise<SleepStages> {
   const c = await getClient();
-  const sleep = await c.getSleepData(date).catch(() => null);
+  const sleep = await c.getSleepData(garminLibDate(date)).catch(() => null);
   await persist(c);
   const dateStr = formatTrainingDay(date);
   const empty: SleepStages = {
@@ -447,7 +447,7 @@ type HRDay = {
 
 async function getGarminHRDetail(date: Date): Promise<HRDay> {
   const c = await getClient();
-  const hr = (await c.getHeartRate(date).catch(() => null)) as
+  const hr = (await c.getHeartRate(garminLibDate(date)).catch(() => null)) as
     | {
         restingHeartRate?: number;
         minHeartRate?: number;
@@ -900,7 +900,7 @@ async function getBitacoraDay(date: Date): Promise<BitacoraDay> {
   const dateStr = formatTrainingDay(date);
   const [full, sleep, hrv] = await Promise.all([
     getGarminDailyFull(date).catch(() => null),
-    c.getSleepData(date).catch(() => null) as Promise<unknown>,
+    c.getSleepData(garminLibDate(date)).catch(() => null) as Promise<unknown>,
     getGarminHRV(date).catch(() => null),
   ]);
   await persist(c);
@@ -933,10 +933,38 @@ async function getBitacoraDay(date: Date): Promise<BitacoraDay> {
 export async function getBitacoraRange(from: string, to: string): Promise<BitacoraDay[]> {
   const out: BitacoraDay[] = [];
   const dates: Date[] = [];
-  for (let d = parseTrainingDay(from); formatTrainingDay(d) <= to && dates.length < 14; d = new Date(d.getTime() + 86400000)) dates.push(d);
+  // addDays (no +24 h): el día del cambio de hora dura 23 o 25 h y sumar 24 h repetía o saltaba un día
+  for (let d = parseTrainingDay(from); formatTrainingDay(d) <= to && dates.length < 14; d = addDays(d, 1)) dates.push(d);
   for (let i = 0; i < dates.length; i += 3) {
     const chunk = await Promise.all(dates.slice(i, i + 3).map((d) => getBitacoraDay(d)));
     out.push(...chunk);
   }
   return out;
+}
+
+export type BitacoraIntraday = { date: string; stress: [number, number][]; bb: [number, number][]; hr: [number, number][] };
+
+/** Media por tramos de 15 min ([inicio del tramo en ms UTC, valor]) para no mandar miles de puntos al móvil. */
+function bucket15(points: IntradayPoint[]): [number, number][] {
+  const m = new Map<number, number[]>();
+  for (const p of points) {
+    const k = Math.floor(p.ts / 900_000) * 900_000;
+    const arr = m.get(k);
+    if (arr) arr.push(p.value); else m.set(k, [p.value]);
+  }
+  return [...m].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, Math.round(v.reduce((a, b) => a + b, 0) / v.length)]);
+}
+
+/** Curvas de estrés, Body Battery y pulso de 1–3 días seguidos, para el informe de guardia de Bitácora. */
+export async function getBitacoraIntraday(from: string, to: string): Promise<BitacoraIntraday[]> {
+  const dates: Date[] = [];
+  for (let d = parseTrainingDay(from); formatTrainingDay(d) <= to && dates.length < 3; d = addDays(d, 1)) dates.push(d);
+  return Promise.all(dates.map(async (d) => {
+    const [st, bb, hr] = await Promise.all([
+      getGarminStress(d).catch(() => null),
+      getGarminBodyBattery(d).catch(() => null),
+      getGarminHRDetail(d).catch(() => null),
+    ]);
+    return { date: formatTrainingDay(d), stress: bucket15(st?.intraday ?? []), bb: bucket15(bb?.intraday ?? []), hr: bucket15(hr?.intraday ?? []) };
+  }));
 }

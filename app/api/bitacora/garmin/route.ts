@@ -15,7 +15,8 @@ export async function GET(req: Request) {
   try {
     if (from && to) {
       if (!ISO.test(from) || !ISO.test(to) || from > to) return new Response("Bad range", { status: 400 });
-      return Response.json(await getBitacoraRange(from, to), { headers: { "cache-control": "no-store" } });
+      // x-garmin-dates: la app Bitácora solo corrige su historial cuando ve que el sueño ya llega con la fecha buena
+      return Response.json(await getBitacoraRange(from, to), { headers: { "cache-control": "no-store", "x-garmin-dates": "fixed-2026-12" } });
     }
     return Response.json(await getGarminWeekSummary(), { headers: { "cache-control": "no-store" } });
   } catch (e) {
