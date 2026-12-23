@@ -890,6 +890,7 @@ export type BitacoraDay = {
   awakeMin: number | null;
   hrv: number | null;        // media de la noche (ms)
   hrvStatus: string | null;
+  failed: "sleep"[];         // peticiones que han fallado (ahí un null no significa «sin dato»)
 };
 
 const hhmm = (ms: unknown) => (typeof ms === "number" ? new Date(ms).toISOString().slice(11, 16) : null);
@@ -904,7 +905,11 @@ async function getBitacoraDay(date: Date): Promise<BitacoraDay> {
     getGarminHRV(date).catch(() => null),
   ]);
   await persist(c);
-  const s = (sleep as { dailySleepDTO?: Record<string, unknown> } | null)?.dailySleepDTO ?? {};
+  const dto = (sleep as { dailySleepDTO?: Record<string, unknown> } | null)?.dailySleepDTO;
+  const s = dto ?? {};
+  // Garmin responde con dailySleepDTO aunque esa noche no haya sueño; si no viene, es que la petición ha fallado
+  // y un null no significa «no durmió». El diario lo usa para no borrar datos buenos.
+  const failed: BitacoraDay["failed"] = dto ? [] : ["sleep"];
   const score = (s.sleepScores as { overall?: { value?: number } } | undefined)?.overall?.value ?? null;
   return {
     date: dateStr,
@@ -926,6 +931,7 @@ async function getBitacoraDay(date: Date): Promise<BitacoraDay> {
     awakeMin: mins(s.awakeSleepSeconds),
     hrv: hrv?.lastNightAvg ?? null,
     hrvStatus: hrv?.status ?? null,
+    failed,
   };
 }
 
@@ -942,7 +948,7 @@ export async function getBitacoraRange(from: string, to: string): Promise<Bitaco
   return out;
 }
 
-export type BitacoraIntraday = { date: string; stress: [number, number][]; bb: [number, number][]; hr: [number, number][] };
+export type BitacoraIntraday = { date: string; stress: [number, number][]; bb: [number, number][]; hr: [number, number][]; high: [number, number][] };
 
 /** Media por tramos de 15 min ([inicio del tramo en ms UTC, valor]) para no mandar miles de puntos al móvil. */
 function bucket15(points: IntradayPoint[]): [number, number][] {
@@ -955,6 +961,18 @@ function bucket15(points: IntradayPoint[]): [number, number][] {
   return [...m].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, Math.round(v.reduce((a, b) => a + b, 0) / v.length)]);
 }
 
+/** Minutos con estrés alto (≥ 76) en cada tramo de 15 min, contados sobre las muestras originales (la media del tramo esconde los picos). */
+export function highStress15(points: IntradayPoint[]): [number, number][] {
+  const gaps = points.slice(1).map((p, i) => p.ts - points[i].ts).filter((g) => g > 0).sort((a, b) => a - b);
+  const step = Math.min(gaps[gaps.length >> 1] ?? 180_000, 900_000) / 60_000; // minutos por muestra (3 en Garmin)
+  const m = new Map<number, number>();
+  for (const p of points) {
+    const k = Math.floor(p.ts / 900_000) * 900_000;
+    m.set(k, (m.get(k) ?? 0) + (p.value >= 76 ? step : 0));
+  }
+  return [...m].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, Math.round(Math.min(15, v))]);
+}
+
 /** Curvas de estrés, Body Battery y pulso de 1–3 días seguidos, para el informe de guardia de Bitácora. */
 export async function getBitacoraIntraday(from: string, to: string): Promise<BitacoraIntraday[]> {
   const dates: Date[] = [];
@@ -965,6 +983,6 @@ export async function getBitacoraIntraday(from: string, to: string): Promise<Bit
       getGarminBodyBattery(d).catch(() => null),
       getGarminHRDetail(d).catch(() => null),
     ]);
-    return { date: formatTrainingDay(d), stress: bucket15(st?.intraday ?? []), bb: bucket15(bb?.intraday ?? []), hr: bucket15(hr?.intraday ?? []) };
+    return { date: formatTrainingDay(d), stress: bucket15(st?.intraday ?? []), bb: bucket15(bb?.intraday ?? []), hr: bucket15(hr?.intraday ?? []), high: highStress15(st?.intraday ?? []) };
   }));
 }
