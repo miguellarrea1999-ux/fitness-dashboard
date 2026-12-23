@@ -4,11 +4,13 @@ import ZwiftRidesTable from "@/components/zwift/ZwiftRidesTable";
 import ZwiftWattsTrend from "@/components/zwift/ZwiftWattsTrend";
 import ZwiftWeeklyChart from "@/components/zwift/ZwiftWeeklyChart";
 import { isGarminConnected } from "@/lib/garminTokens";
+import { requireSessionPage } from "@/lib/requireSession";
 import { buildZwiftSummary } from "@/lib/zwift";
 
 export const dynamic = "force-dynamic";
 
 export default async function ZwiftPage() {
+  await requireSessionPage();
   if (!(await isGarminConnected())) {
     return (
       <main className="min-h-screen flex items-center justify-center p-8 bg-black text-neutral-100">

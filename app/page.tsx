@@ -47,6 +47,7 @@ import {
   getYesterdaySection,
 } from "@/lib/garmin";
 import { isGarminConnected } from "@/lib/garminTokens";
+import { requireSessionPage } from "@/lib/requireSession";
 import { getTrainingLoadTrend, isIntervalsConfigured, type LoadPoint } from "@/lib/intervals";
 import { daysAgo, formatTrainingDay, parseTrainingDay, today } from "@/lib/trainingDay";
 
@@ -498,6 +499,7 @@ async function CalendarSection() {
 }
 
 export default async function Home() {
+  await requireSessionPage();
   if (!(await isGarminConnected())) {
     return (
       <main className="min-h-screen flex items-center justify-center p-8 bg-black text-neutral-100">

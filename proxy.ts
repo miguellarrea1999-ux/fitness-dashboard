@@ -14,6 +14,7 @@ const PUBLIC_PATHS = [
   "/api/warm",
   "/auth/strava/callback",
   "/favicon.ico",
+  "/icon.svg",
   "/.well-known",
   "/register",
   "/token",
@@ -52,10 +53,10 @@ export function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Match all paths except:
-     * - _next internals
-     * - static assets in public/
+     * Everything except Next's own static files. Do not exclude paths with a dot:
+     * `/garmin.rsc` and `/rides/123.5` are pages too, and skipping them left them
+     * without the password check. Pages also check the session (lib/requireSession).
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)",
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

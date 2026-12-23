@@ -1,6 +1,8 @@
+import { requireSessionPage } from "@/lib/requireSession";
 type SearchParams = Promise<{ error?: string }>;
 
 export default async function GarminConnectPage({ searchParams }: { searchParams: SearchParams }) {
+  await requireSessionPage();
   const { error } = await searchParams;
 
   return (

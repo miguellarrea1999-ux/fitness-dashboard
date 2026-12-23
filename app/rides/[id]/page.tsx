@@ -6,6 +6,7 @@ import PowerCurve from "@/components/rides/PowerCurve";
 import RideMap from "@/components/rides/RideMap";
 import { getRideDetail } from "@/lib/rides";
 import { isGarminConnected } from "@/lib/garminTokens";
+import { requireSessionPage } from "@/lib/requireSession";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,7 @@ function Stat({
 }
 
 export default async function RidePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireSessionPage();
   if (!(await isGarminConnected())) {
     return (
       <main className="min-h-screen flex items-center justify-center p-8 bg-black text-neutral-100">
@@ -90,8 +92,8 @@ export default async function RidePage({ params }: { params: Promise<{ id: strin
   }
 
   const { id: idStr } = await params;
-  const id = parseInt(idStr, 10);
-  if (!Number.isFinite(id)) notFound();
+  if (!/^\d+$/.test(idStr)) notFound();
+  const id = Number(idStr);
 
   let ride;
   try {

@@ -1,9 +1,12 @@
+import { requireSessionRoute } from "@/lib/requireSession";
 import { NextResponse } from "next/server";
 import { loginAndSaveGarmin } from "@/lib/garmin";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const denied = await requireSessionRoute();
+  if (denied) return denied;
   const form = await req.formData();
   const username = String(form.get("username") ?? "");
   const password = String(form.get("password") ?? "");

@@ -6,6 +6,7 @@ import RestingHRTrend from "@/components/garmin/RestingHRTrend";
 import SleepStagesBar from "@/components/garmin/SleepStagesBar";
 import { getGarminDashboard } from "@/lib/garmin";
 import { isGarminConnected } from "@/lib/garminTokens";
+import { requireSessionPage } from "@/lib/requireSession";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ function hrvColor(status: string | null): string {
 }
 
 export default async function GarminDashboardPage() {
+  await requireSessionPage();
   if (!(await isGarminConnected())) {
     return (
       <main className="min-h-screen flex items-center justify-center p-8 bg-neutral-950 text-neutral-100">
